@@ -90,6 +90,7 @@ final class GoProSDKImpl: GoProSDK {
         }
         optionsCache.removeAll()
         _ = try await bleClient.connect(to: camera)
+        print("[GoProSDKImpl] BLE connect finished")
         bleClient.setConnectedCamera(id: camera.id)
         try await bleClient.claimControl()
         startKeepAliveLoop()

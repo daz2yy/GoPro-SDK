@@ -12,8 +12,6 @@ final class GoProBLECentralManager: NSObject {
     var onPeripheralFailed: ((GoProBLEPeripheral, Error?) -> Void)?
     var onPeripheralDisconnected: ((GoProBLEPeripheral, Error?) -> Void)?
 
-    private var targetServices: [CBUUID] = []
-
     override init() {
         super.init()
         manager = CBCentralManager(delegate: self, queue: DispatchQueue(label: "com.gopro.ble.central", qos: .default))
@@ -30,10 +28,9 @@ final class GoProBLECentralManager: NSObject {
             }
             return
         }
-        targetServices = services
         peripherals.removeAll()
-        manager.scanForPeripherals(withServices: nil, options: nil)
-//        manager.scanForPeripherals(withServices: [CBUUID(string: "FEA6")], options: nil)
+        manager.scanForPeripherals(withServices: services.isEmpty ? nil : services,
+                                   options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
     }
 
     func stopScan() {
@@ -41,10 +38,12 @@ final class GoProBLECentralManager: NSObject {
     }
 
     func connect(peripheral: CBPeripheral) {
+        print("[BLE] Connecting to \(peripheral.identifier)")
         manager.connect(peripheral, options: nil)
     }
 
     func disconnect(peripheral: CBPeripheral) {
+        print("[BLE] Disconnecting from \(peripheral.identifier)")
         manager.cancelPeripheralConnection(peripheral)
     }
 
@@ -115,14 +114,24 @@ extension GoProBLECentralManager: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        print("[BLE] Did connect \(peripheral.identifier)")
         guard let wrapper = peripherals[peripheral.identifier] else { return }
+        if peripheral.delegate == nil {
+            print("[BLE] Delegate lost, resetting")
+            peripheral.delegate = wrapper
+        }
+        wrapper.onConnect?(nil)
+        wrapper.onConnect = nil
         onPeripheralConnected?(wrapper)
     }
 
     func centralManager(_ central: CBCentralManager,
                         didFailToConnect peripheral: CBPeripheral,
                         error: Error?) {
+        print("[BLE] Failed to connect \(peripheral.identifier) error=\(error?.localizedDescription ?? "nil")")
         guard let wrapper = peripherals[peripheral.identifier] else { return }
+        wrapper.onConnect?(error)
+        wrapper.onConnect = nil
         onPeripheralFailed?(wrapper, error)
         peripherals.removeValue(forKey: peripheral.identifier)
     }
@@ -130,7 +139,10 @@ extension GoProBLECentralManager: CBCentralManagerDelegate {
     func centralManager(_ central: CBCentralManager,
                         didDisconnectPeripheral peripheral: CBPeripheral,
                         error: Error?) {
+        print("[BLE] Disconnected \(peripheral.identifier) error=\(error?.localizedDescription ?? "nil")")
         guard let wrapper = peripherals[peripheral.identifier] else { return }
+        wrapper.onDisconnect?(error)
+        wrapper.onDisconnect = nil
         onPeripheralDisconnected?(wrapper, error)
         peripherals.removeValue(forKey: peripheral.identifier)
     }

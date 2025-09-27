@@ -9,6 +9,8 @@ final class GoProBLEPeripheral: NSObject {
     private weak var central: GoProBLECentralManager?
 
     private(set) var cbPeripheral: CBPeripheral
+    var onConnect: ((Error?) -> Void)?
+    var onDisconnect: ((Error?) -> Void)?
 
     private var discoveredServiceCallbacks: [((Error?) -> Void)] = []
     private var discoveredCharacteristicCallbacks: [((Error?) -> Void)] = []
@@ -26,9 +28,16 @@ final class GoProBLEPeripheral: NSObject {
         cbPeripheral.delegate = self
     }
 
-    func connect() {
+    func connect(completion: ((Error?) -> Void)? = nil) {
         queue.async { [weak self] in
             guard let self else { return }
+            if let completion {
+                self.onConnect = { error in
+                    DispatchQueue.main.async {
+                        completion(error)
+                    }
+                }
+            }
             self.central?.connect(peripheral: self.cbPeripheral)
         }
     }
@@ -37,6 +46,14 @@ final class GoProBLEPeripheral: NSObject {
         queue.async { [weak self] in
             guard let self else { return }
             self.central?.disconnect(peripheral: self.cbPeripheral)
+            self.onConnect = nil
+            self.onDisconnect = nil
+            self.discoveredServiceCallbacks = []
+            self.discoveredCharacteristicCallbacks = []
+            self.readCallbacks = []
+            self.writeCallbacks = []
+            self.notificationCallbacks = []
+            self.observers.removeAll()
         }
     }
 
@@ -243,7 +260,9 @@ extension GoProBLEPeripheral: CBPeripheralDelegate {
 
     func peripheral(_ peripheral: CBPeripheral, didModifyServices invalidatedServices: [CBService]) {
         queue.async { [weak self] in
-            self?.central?.peripheralDidInvalidate(peripheral)
+            guard let self else { return }
+            self.onDisconnect?(GoProBLEError.networkError)
+            self.central?.peripheralDidInvalidate(peripheral)
         }
     }
 }

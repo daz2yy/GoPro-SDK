@@ -60,6 +60,7 @@ final class GoProBLEClient {
         centralManager.onPeripheralConnected = { [weak self] peripheral in
             guard let self else { return }
             Task { @MainActor in
+                print("[GoProBLEClient] Connected peripheral \(peripheral.identifier)")
                 self.connectContinuation?.resume(returning: peripheral)
                 self.connectContinuation = nil
             }
@@ -67,6 +68,7 @@ final class GoProBLEClient {
         centralManager.onPeripheralFailed = { [weak self] peripheral, error in
             guard let self else { return }
             Task { @MainActor in
+                print("[GoProBLEClient] Failed to connect peripheral \(peripheral.identifier) error=\(String(describing: error))")
                 self.connectContinuation?.resume(throwing: error ?? BLEError.connectionInProgress)
                 self.connectContinuation = nil
                 self.discoveredPeripherals.removeValue(forKey: peripheral.identifier)
@@ -154,6 +156,7 @@ final class GoProBLEClient {
                                       signalStrength: rssi.intValue)
         discoveredPeripherals[peripheral.identifier] = peripheral
         discoveredCameras[peripheral.identifier] = camera
+        print("[GoProBLEClient] Discovered camera \(resolvedName) id=\(peripheral.identifier)")
         publishDiscovered()
     }
 
@@ -182,14 +185,21 @@ final class GoProBLEClient {
         guard let peripheral = discoveredPeripherals[camera.id] else { throw BLEError.cameraNotFound }
         try await ensureBluetoothReady()
         centralManager.stopScan()
-
+        print("[GoProBLEClient] Connecting to \(camera.name) id=\(camera.id)")
         return try await withCheckedThrowingContinuation { continuation in
             connectContinuation = continuation
-            peripheral.connect()
+            peripheral.connect { [weak self] error in
+                guard let self else { return }
+                if let error {
+                    self.connectContinuation?.resume(throwing: error)
+                    self.connectContinuation = nil
+                }
+            }
         }.cbPeripheral
     }
 
     func setConnectedCamera(id: UUID) {
+        print("[GoProBLEClient] setConnectedCamera id=\(id)")
         connectedPeripheral = discoveredPeripherals[id]
     }
 

@@ -32,7 +32,8 @@ final class GoProBLECentralManager: NSObject {
         }
         targetServices = services
         peripherals.removeAll()
-        manager.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
+        manager.scanForPeripherals(withServices: nil, options: nil)
+//        manager.scanForPeripherals(withServices: [CBUUID(string: "FEA6")], options: nil)
     }
 
     func stopScan() {
@@ -72,7 +73,40 @@ extension GoProBLECentralManager: CBCentralManagerDelegate {
                         didDiscover peripheral: CBPeripheral,
                         advertisementData: [String : Any],
                         rssi RSSI: NSNumber) {
-        guard let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name else { return }
+        var isGoPro = false
+
+        // 方式 1: 检查厂商 ID
+        if let manufacturerData = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data {
+            let bytes = [UInt8](manufacturerData)
+            if bytes.count >= 2 {
+                let companyId = UInt16(bytes[1]) << 8 | UInt16(bytes[0])
+                if companyId == 0x02F2 {
+                    isGoPro = true
+                }
+            }
+        }
+        
+        // 方式 2: 检查 Service UUID
+        if let serviceUUIDs = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] {
+            if serviceUUIDs.contains(CBUUID(string: "FEA6")) {
+                isGoPro = true
+            }
+        }
+        
+        if isGoPro {
+            print("✅ 发现 GoPro: \(peripheral.identifier.uuidString)")
+        }
+        
+        var name: String
+        if let advName = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name {
+            name = advName
+        } else if isGoPro {
+            let shortId = peripheral.identifier.uuidString.suffix(4)
+            name = "GoPro \(shortId)"
+        } else {
+            return
+        }
+        
         let wrapper = peripherals[peripheral.identifier] ?? GoProBLEPeripheral(peripheral: peripheral,
                                                                                localName: name,
                                                                                central: self)

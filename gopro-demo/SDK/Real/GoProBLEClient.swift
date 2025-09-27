@@ -142,7 +142,7 @@ final class GoProBLEClient {
         let matchesService = advertisedServices.contains(GoProBLEUUIDs.mainService)
             || overflowServices.contains(GoProBLEUUIDs.mainService)
             || solicitedServices.contains(GoProBLEUUIDs.mainService)
-        let matchesName = upper.contains("GOPRO") || upper.hasPrefix("HERO") || upper.hasPrefix("GO ")
+        let matchesName = upper.contains("GOPRO") || upper.hasPrefix("HERO") || upper.hasPrefix("GO")
         let matchesManufacturer = manufacturerData?.starts(with: [0x47, 0x4F]) ?? false // "GO"
 
         guard matchesService || matchesName || matchesManufacturer else { return }

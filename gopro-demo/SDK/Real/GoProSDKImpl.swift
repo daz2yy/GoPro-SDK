@@ -90,6 +90,7 @@ final class GoProSDKImpl: GoProSDK {
         }
         optionsCache.removeAll()
         _ = try await bleClient.connect(to: camera)
+        bleClient.setConnectedCamera(id: camera.id)
         try await bleClient.claimControl()
         startKeepAliveLoop()
 
@@ -124,9 +125,9 @@ final class GoProSDKImpl: GoProSDK {
     }
 
     func enableApAndConnect() async throws -> HttpSession {
+        try await bleClient.toggleAccessPoint(enable: true)
         let credentials = try await bleClient.readWiFiCredentials()
         wifiCredentials = credentials
-        try await bleClient.toggleAccessPoint(enable: true)
 
         #if os(iOS)
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
@@ -167,7 +168,11 @@ final class GoProSDKImpl: GoProSDK {
     }
 
     func connectSta(ssid: String, password: String) async throws {
-        try await bleClient.provisionSta(ssid: ssid, passphrase: password)
+        do {
+            try await bleClient.provisionSta(ssid: ssid, passphrase: password)
+        } catch {
+            throw GoProError.featureUnsupported
+        }
     }
 
     // MARK: - Camera actions
@@ -197,10 +202,19 @@ final class GoProSDKImpl: GoProSDK {
     }
 
     func setMode(_ mode: CaptureMode) async throws {
+        switch mode {
+        case .video:
+            try? await bleClient.switchMode(.video)
+        case .photo:
+            try? await bleClient.switchMode(.photo)
+        case .timelapse:
+            try? await bleClient.switchMode(.timelapse)
+        }
         try await httpClient.setMode(mode)
     }
 
     func shutter(start: Bool) async throws {
+        try? await bleClient.startRecording(start)
         if start {
             try await httpClient.startRecording()
             updateState { state in

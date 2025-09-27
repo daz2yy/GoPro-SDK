@@ -2,3 +2,6 @@
 DerivedData/
 
 gitdata/
+*.xcuserstate
+gopro-demo.xcodeproj/project.xcworkspace/xcuserdata/
+gopro-demo.xcodeproj/xcuserdata/

@@ -12,6 +12,8 @@ final class GoProBLECentralManager: NSObject {
     var onPeripheralFailed: ((GoProBLEPeripheral, Error?) -> Void)?
     var onPeripheralDisconnected: ((GoProBLEPeripheral, Error?) -> Void)?
 
+    private var targetServices: [CBUUID] = []
+
     override init() {
         super.init()
         manager = CBCentralManager(delegate: self, queue: DispatchQueue(label: "com.gopro.ble.central", qos: .default))
@@ -28,8 +30,9 @@ final class GoProBLECentralManager: NSObject {
             }
             return
         }
+        targetServices = services
         peripherals.removeAll()
-        manager.scanForPeripherals(withServices: services, options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
+        manager.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
     }
 
     func stopScan() {

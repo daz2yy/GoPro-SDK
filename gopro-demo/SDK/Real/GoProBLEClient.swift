@@ -130,17 +130,26 @@ final class GoProBLEClient {
     private func handleDiscovery(peripheral: GoProBLEPeripheral,
                                  advertisement: [String: Any],
                                  rssi: NSNumber) {
-        let name = peripheral.name
-        let upper = name.uppercased()
+        let localName = advertisement[CBAdvertisementDataLocalNameKey] as? String
+        let resolvedName = localName ?? peripheral.name ?? "GoPro-\(peripheral.identifier.uuidString.prefix(4))"
+        let upper = resolvedName.uppercased()
+
         let advertisedServices = (advertisement[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID]) ?? []
+        let overflowServices = (advertisement[CBAdvertisementDataOverflowServiceUUIDsKey] as? [CBUUID]) ?? []
+        let solicitedServices = (advertisement[CBAdvertisementDataSolicitedServiceUUIDsKey] as? [CBUUID]) ?? []
+        let manufacturerData = advertisement[CBAdvertisementDataManufacturerDataKey] as? Data
+
         let matchesService = advertisedServices.contains(GoProBLEUUIDs.mainService)
+            || overflowServices.contains(GoProBLEUUIDs.mainService)
+            || solicitedServices.contains(GoProBLEUUIDs.mainService)
         let matchesName = upper.contains("GOPRO") || upper.hasPrefix("HERO") || upper.hasPrefix("GO ")
+        let matchesManufacturer = manufacturerData?.starts(with: [0x47, 0x4F]) ?? false // "GO"
 
-        guard matchesService || matchesName else { return }
+        guard matchesService || matchesName || matchesManufacturer else { return }
 
-        let cameraModel = CameraModel(rawValue: name) ?? inferModel(from: name)
+        let cameraModel = CameraModel(rawValue: resolvedName) ?? inferModel(from: resolvedName)
         let camera = DiscoveredCamera(id: peripheral.identifier,
-                                      name: name,
+                                      name: resolvedName,
                                       model: cameraModel,
                                       signalStrength: rssi.intValue)
         discoveredPeripherals[peripheral.identifier] = peripheral
